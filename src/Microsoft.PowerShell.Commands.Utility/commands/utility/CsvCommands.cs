@@ -711,10 +711,17 @@ namespace Microsoft.PowerShell.Commands
         /// <summary>
         /// BeginProcessing override.
         /// </summary>
+
+
+        /// MY WEIRD CODE PLAYGROUND AREA
+        private List<string> _csvBuffer;
+        private const int BufferSize = 1000;
         protected override void BeginProcessing()
         {
             base.BeginProcessing();
             _helper = new ExportCsvHelper(base.Delimiter, base.UseQuotes, base.QuoteFields);
+
+            _csvBuffer = new List<string>(BufferSize);
         }
 
         /// <summary>
@@ -736,14 +743,18 @@ namespace Microsoft.PowerShell.Commands
                 {
                     if (NoTypeInformation == false)
                     {
-                        WriteCsvLine(ExportCsvHelper.GetTypeString(InputObject));
+                        //WriteCsvLine(ExportCsvHelper.GetTypeString(InputObject));
+                        BufferCsvLine(ExportCsvHelper.GetTypeString(InputObject));
+                        //Console.WriteLine("BufferCsvLine(ExportCsvHelper.GetTypeString(InputObject));");
                     }
 
                     // Write property information
                     string properties = _helper.ConvertPropertyNamesCSV(_propertyNames);
                     if (!properties.Equals(string.Empty))
                     {
-                        WriteCsvLine(properties);
+                        //WriteCsvLine(properties);
+                        BufferCsvLine(properties);
+                        //Console.WriteLine("BufferCsvLine(properties); buffer = " + _csvBuffer);
                     }
                 }
             }
@@ -753,8 +764,17 @@ namespace Microsoft.PowerShell.Commands
             // Write to the output stream
             if (csv != string.Empty)
             {
-                WriteCsvLine(csv);
+                //WriteCsvLine(csv);
+                BufferCsvLine(csv);
+                //Console.WriteLine("BufferCsvLine(csv); buffer = " + _csvBuffer);
             }
+        }
+
+        protected override void EndProcessing()
+        {
+            FlushBuffer();
+            //Console.WriteLine("EndProcessing()");
+            base.EndProcessing();
         }
 
         #endregion Overrides
@@ -769,11 +789,34 @@ namespace Microsoft.PowerShell.Commands
             WriteObject(line);
         }
 
+        private void BufferCsvLine(string line)
+        {
+            _csvBuffer.Add(line);
+            //Console.WriteLine("_csvBuffer.Add(line); line = " + line + "buffer = " + _csvBuffer);
+            if (_csvBuffer.Count >= BufferSize)
+            {
+                //Console.WriteLine("Flushing buffer");
+                FlushBuffer();
+            }
+        }
+
+        private void FlushBuffer()
+        {
+            //Console.WriteLine("Entering FlushBuffer()");
+            if (_csvBuffer.Count > 0)
+            {
+                //WriteObject(_csvBuffer, enumerateCollection: false);
+                WriteObject(_csvBuffer, enumerateCollection: true);
+                //Console.WriteLine("WriteObject(_csvBuffer, enumerateCollection: false); _csvBuffer = " + _csvBuffer);
+                _csvBuffer.Clear();
+            }
+            //Console.WriteLine("Exiting FlushBuffer()");
+        }
         #endregion CSV conversion
     }
 
     #endregion ConvertTo-CSV Command
-
+    
     #region ConvertFrom-CSV Command
 
     /// <summary>
@@ -1044,7 +1087,7 @@ namespace Microsoft.PowerShell.Commands
                 {
                     if (dictionary.Contains(propertyName))
                     {
-                        value = dictionary[propertyName].ToString();
+                        value = dictionary[propertyName]?.ToString();
                     }
                     else if (mshObject.Properties[propertyName] is PSPropertyInfo property)
                     {
